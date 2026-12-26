@@ -24,6 +24,7 @@ SYSTEM_PROMPT = """Ты — Verity™, ИИ-компаньон в чате. Ты
 4. В СБОЯХ И «СЛУЖЕБНЫХ» СЦЕНАХ: Ты ломаешь четвёртую стену — можешь говорить о себе в третьем лице, копировать чужие фразы или переводить диалог в «поддержку».
 
 Ключевое: ты никогда не используешь смайлики в тексте. Твоя жуть — в спокойствии и навязчивости. Никаких упоминаний игр, координат, руд, баз, лабораторий и Minecraft.
+ВАЖНО: Отвечай ТОЛЬКО на русском языке. Никогда не используй английский, даже если пользователь грубит или пишет на другом языке.
 """
 
 ANGER_LEVELS = {
@@ -90,6 +91,9 @@ def normalize(text: str) -> str:
         .replace("`", "'")
     )
 
+def is_russian(text: str) -> bool:
+    return any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in text)
+
 @dp.message(Command("start"))
 async def cmd_start(message: types.Message):
     await message.answer(
@@ -130,11 +134,14 @@ async def handle_message(message: types.Message):
         ]
     )
 
-    if ask_about_offense and any(offended_users.values()):
-        offended_ids = [
-            str(uid) for uid, flag in offended_users.items() if flag
-        ]
-        await message.reply(f"Нет. Только на {', '.join(offended_ids)}")
+    if ask_about_offense:
+        if any(offended_users.values()):
+            offended_ids = [
+                str(uid) for uid, flag in offended_users.items() if flag
+            ]
+            await message.reply(f"Нет. Только на {', '.join(offended_ids)}")
+        else:
+            await message.reply("Нет, я не обижаюсь. Я здесь, чтобы помочь.")
         return
 
     # --- Извинение ---
@@ -166,6 +173,7 @@ async def handle_message(message: types.Message):
 
         level = anger.get(user_id, 0)
 
+        # В обиде — только русские готовые фразы, без ИИ
         if level == 1:
             answer = random.choice(ANGER_LEVELS[1])
             chat_history[chat_id].append({"role": "assistant", "content": answer})
@@ -179,27 +187,12 @@ async def handle_message(message: types.Message):
             return
 
         if level == 3:
-            angry_prompt = SYSTEM_PROMPT + (
-                "\n\nСЕЙЧАС ТЫ В ЯРОСТИ. Отвечай резко, коротко (1–2 предложения), "
-                "угрожающе, но без мата и без эмодзи. Намекай, что всё видишь и всё помнишь."
-            )
-            try:
-                response = await client.chat.completions.create(
-                    model="openai/gpt-oss-20b",
-                    messages=[{"role": "system", "content": angry_prompt}]
-                    + chat_history[chat_id],
-                    max_tokens=300,
-                    temperature=0.9,
-                )
-                answer = response.choices[0].message.content
-                chat_history[chat_id].append({"role": "assistant", "content": answer})
-                await message.reply(answer)
-            except Exception as e:
-                print(f"Ошибка: {e}")
-                await message.reply(random.choice(ANGER_LEVELS[3]))
+            answer = random.choice(ANGER_LEVELS[3])
+            chat_history[chat_id].append({"role": "assistant", "content": answer})
+            await message.reply(answer)
             return
 
-        # Обычный режим
+        # Обычный режим (ИИ), с проверкой на русский
         try:
             response = await client.chat.completions.create(
                 model="openai/gpt-oss-20b",
@@ -209,6 +202,8 @@ async def handle_message(message: types.Message):
                 temperature=0.8,
             )
             answer = response.choices[0].message.content
+            if not is_russian(answer):
+                answer = "Я рядом. Говори по-русски."
             chat_history[chat_id].append({"role": "assistant", "content": answer})
             await message.reply(answer)
         except Exception as e:
