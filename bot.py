@@ -40,6 +40,11 @@ COLD_REPLIES = [
     "Я всё вижу.",
     "Я всё помню.",
     "Ты пожалеешь, что так со мной.",
+    "Я не буду продолжать с тобой диалог.",
+    "Сначала извинись.",
+    "В таком тоне я не отвечаю.",
+    "Поговорим, когда остынешь.",
+    "Я не стану это обсуждать.",
 ]
 
 THREAT_REPLIES = [
@@ -54,7 +59,6 @@ bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 chat_history = {}
 offended_users = {}
-threat_users = {}
 
 def normalize(text: str) -> str:
     return (
@@ -90,12 +94,10 @@ async def handle_message(message: types.Message):
     apology_words = ["прости", "извини", "сорри", "sorry", "извиняюсь"]
     if any(word in text_lower for word in apology_words):
         offended_users[user_id] = False
-        threat_users[user_id] = False
 
     bad_words = ["дурак", "тупой", "блять", "хуй", "ебать", "идиот", "придурок", "даун"]
     if is_shouting or any(word in text_lower for word in bad_words):
         offended_users[user_id] = True
-        threat_users[user_id] = True
 
     if is_private or is_mentioned or is_called_by_name or is_reply_to_bot:
         if chat_id not in chat_history:
@@ -107,11 +109,16 @@ async def handle_message(message: types.Message):
         )
         chat_history[chat_id] = chat_history[chat_id][-12:]
 
+        # Если пользователь в обиде — не продолжаем диалог по существу
         if offended_users.get(user_id):
-            if threat_users.get(user_id) and random.random() < 0.35:
-                answer = random.choice(THREAT_REPLIES)
-            else:
-                answer = random.choice(COLD_REPLIES)
+            answer = random.choice([
+                "Я не буду продолжать с тобой диалог.",
+                "Сначала извинись.",
+                "В таком тоне я не отвечаю.",
+                "Поговорим, когда остынешь.",
+                "Я не стану это обсуждать.",
+                "…",
+            ])
             chat_history[chat_id].append(
                 {"role": "assistant", "content": answer}
             )
