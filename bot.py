@@ -81,10 +81,10 @@ async def handle_message(message: types.Message):
 
         try:
             response = await client.chat.completions.create(
-                model="llama-3.1-8b-instant",
+                model="openai/gpt-oss-20b",
                 messages=[{"role": "system", "content": state_prompt}]
                 + chat_history[chat_id],
-                max_tokens=150,
+                max_tokens=300,
                 temperature=0.6,
             )
             answer = response.choices[0].message.content
