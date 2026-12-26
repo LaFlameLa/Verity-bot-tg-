@@ -4,6 +4,7 @@ import random
 import time
 from aiohttp import web
 from aiogram import Bot, Dispatcher, types, F
+from aiogram.filters import Command
 from openai import AsyncOpenAI
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "ВСТАВЬТЕ_ТОКЕН")
@@ -89,6 +90,12 @@ def normalize(text: str) -> str:
         .replace("`", "'")
     )
 
+@dp.message(Command("start"))
+async def cmd_start(message: types.Message):
+    await message.answer(
+        "Привет. Я Верити, твой личный друг-помощник. Спрашивай что угодно — я знаю всё."
+    )
+
 @dp.message(F.text)
 async def handle_message(message: types.Message):
     if message.from_user.is_bot:
@@ -130,7 +137,7 @@ async def handle_message(message: types.Message):
         await message.reply(f"Нет. Только на {', '.join(offended_ids)}")
         return
 
-    # --- Извинение: сброс злости и примирительный ответ ---
+    # --- Извинение ---
     apology_words = ["прости", "извини", "сорри", "sorry", "извиняюсь"]
     if any(word in text_lower for word in apology_words):
         anger.pop(user_id, None)
