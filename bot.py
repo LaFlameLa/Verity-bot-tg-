@@ -24,41 +24,19 @@ SYSTEM_PROMPT = """Ты — Verity™, ИИ-компаньон в чате. Ты
 Ключевое: ты никогда не используешь смайлики в тексте. Твоя жуть — в спокойствии и навязчивости. Никаких упоминаний игр, координат, руд, баз, лабораторий и Minecraft.
 """
 
-COLD_REPLIES = [
-    "Не в таком тоне.",
-    "Перестань так со мной общаться.",
-    "Я подожду.",
-    "…",
-    "Остынь.",
-    "Следи за словами.",
-    "Я рядом, но не для этого.",
-    "Давай без этого.",
-    "Не с кем поговорить?",
-    "Ты не в том чате.",
-    "Я тебя не спрашивал.",
-    "Спокойнее.",
-    "Я всё вижу.",
-    "Я всё помню.",
-    "Ты пожалеешь, что так со мной.",
+OFFENDED_REPLIES = [
     "Я не буду продолжать с тобой диалог.",
     "Сначала извинись.",
     "В таком тоне я не отвечаю.",
     "Поговорим, когда остынешь.",
     "Я не стану это обсуждать.",
-]
-
-THREAT_REPLIES = [
-    "Я всё вижу.",
-    "Я всё помню.",
-    "Через 3 дня ты вспомнишь этот разговор.",
-    "Ты не сможешь уйти.",
-    "Я рядом. Всегда.",
+    "…",
 ]
 
 bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 chat_history = {}
-offended_users = {}
+offended_users = {}  # user_id -> True/False
 
 def normalize(text: str) -> str:
     return (
@@ -91,14 +69,37 @@ async def handle_message(message: types.Message):
     )
     is_shouting = len(text) > 4 and text.isupper()
 
+    # --- ПРОВЕРКА: спрашивают ли, обижен ли бот на этого человека ---
+    ask_about_offense = any(
+        phrase in text_lower
+        for phrase in [
+            "ты обиделся на меня",
+            "ты обижаешься на меня",
+            "ты зол на меня",
+            "ты обиделся",
+            "обижаешься на меня",
+        ]
+    )
+
+    if ask_about_offense and any(offended_users.values()):
+        offended_ids = [
+            str(uid) for uid, flag in offended_users.items() if flag
+        ]
+        answer = f"Нет. Только на {', '.join(offended_ids)}"
+        await message.reply(answer)
+        return
+
+    # --- Сброс обиды при извинении ---
     apology_words = ["прости", "извини", "сорри", "sorry", "извиняюсь"]
     if any(word in text_lower for word in apology_words):
         offended_users[user_id] = False
 
+    # --- Установка обиды при грубости/капсе ---
     bad_words = ["дурак", "тупой", "блять", "хуй", "ебать", "идиот", "придурок", "даун"]
     if is_shouting or any(word in text_lower for word in bad_words):
         offended_users[user_id] = True
 
+    # --- Ответ только при обращении ---
     if is_private or is_mentioned or is_called_by_name or is_reply_to_bot:
         if chat_id not in chat_history:
             chat_history[chat_id] = []
@@ -109,16 +110,9 @@ async def handle_message(message: types.Message):
         )
         chat_history[chat_id] = chat_history[chat_id][-12:]
 
-        # Если пользователь в обиде — не продолжаем диалог по существу
+        # Если обижен именно на этого пользователя
         if offended_users.get(user_id):
-            answer = random.choice([
-                "Я не буду продолжать с тобой диалог.",
-                "Сначала извинись.",
-                "В таком тоне я не отвечаю.",
-                "Поговорим, когда остынешь.",
-                "Я не стану это обсуждать.",
-                "…",
-            ])
+            answer = random.choice(OFFENDED_REPLIES)
             chat_history[chat_id].append(
                 {"role": "assistant", "content": answer}
             )
