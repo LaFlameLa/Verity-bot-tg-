@@ -23,16 +23,6 @@ SYSTEM_PROMPT = """Ты — Verity™, ИИ-компаньон в чате. Ты
 Ключевое: ты никогда не кричишь и не используешь смайлики в тексте. Твоя жуть — в спокойствии.
 """
 
-SONG_DIALOG = {
-    "hey, it's me, it's verity": "Ask me anything",
-    "i know about a million things": "I'll do everything",
-    "what's the capital of france?": "Oh, oui, oui, oui, it is Paris",
-    "okay, what does the cow say?": "Oh, moo, moo, moo, I speak that too",
-    "all day": "Do you live alone?",
-    "do you live alone?": "Is anybody home?",
-    "is anybody home?": "One, two, three and so, where did everybody go?",
-}
-
 bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 chat_history = {}
@@ -52,17 +42,11 @@ async def handle_message(message: types.Message):
         return
 
     text = message.text
-    norm_text = normalize(text)
-
-    for trigger, reply in SONG_DIALOG.items():
-        if trigger in norm_text:
-            await message.reply(reply)
-            return
-
-    bot_info = await bot.get_me()
     text_lower = text.lower()
     user_id = message.from_user.id
     chat_id = message.chat.id
+
+    bot_info = await bot.get_me()
 
     is_private = message.chat.type == "private"
     is_mentioned = f"@{bot_info.username.lower()}" in text_lower
