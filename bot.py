@@ -25,7 +25,6 @@ SYSTEM_PROMPT = """Ты — Verity™, ИИ-компаньон в чате. Ты
 Ключевое: ты никогда не используешь смайлики в тексте. Твоя жуть — в спокойствии и навязчивости. Никаких упоминаний игр, координат, руд, баз, лабораторий и Minecraft.
 """
 
-# Уровни злости
 ANGER_LEVELS = {
     1: [
         "Не в таком тоне.",
@@ -59,7 +58,16 @@ ANGER_LEVELS = {
     ],
 }
 
-# Триггеры злости
+APOLOGY_REPLIES = [
+    "Всё хорошо.",
+    "Хорошо.",
+    "Ничего страшного.",
+    "Ладно. Забыли.",
+    "Принято.",
+    "Я не держу зла.",
+    "Хорошо. Чем могу помочь?",
+]
+
 BAD_WORDS = [
     "дурак", "тупой", "блять", "хуй", "ебать", "идиот",
     "придурок", "даун", "заткнись", "отстань", "бесишь",
@@ -69,10 +77,9 @@ BAD_WORDS = [
 bot = Bot(token=TELEGRAM_TOKEN)
 dp = Dispatcher()
 chat_history = {}
-anger = {}          # user_id -> 1..3
-last_active = {}    # user_id -> timestamp
-last_offended_at = {}  # user_id -> timestamp (когда последний раз злился)
-offended_users = {} # user_id -> True/False (для вопроса "обижаешься?")
+anger = {}
+last_offended_at = {}
+offended_users = {}
 
 def normalize(text: str) -> str:
     return (
@@ -123,11 +130,15 @@ async def handle_message(message: types.Message):
         await message.reply(f"Нет. Только на {', '.join(offended_ids)}")
         return
 
-    # Извинение сбрасывает злость
+    # --- Извинение: сброс злости и примирительный ответ ---
     apology_words = ["прости", "извини", "сорри", "sorry", "извиняюсь"]
     if any(word in text_lower for word in apology_words):
         anger.pop(user_id, None)
         offended_users[user_id] = False
+        last_offended_at.pop(user_id, None)
+        if is_private or is_mentioned or is_called_by_name or is_reply_to_bot:
+            await message.reply(random.choice(APOLOGY_REPLIES))
+            return
 
     # Грубость повышает уровень злости
     if is_shouting or any(word in text_lower for word in BAD_WORDS):
@@ -136,7 +147,6 @@ async def handle_message(message: types.Message):
         offended_users[user_id] = True
         last_offended_at[user_id] = time.time()
 
-    # Ответы
     if is_private or is_mentioned or is_called_by_name or is_reply_to_bot:
         if chat_id not in chat_history:
             chat_history[chat_id] = []
@@ -149,7 +159,6 @@ async def handle_message(message: types.Message):
 
         level = anger.get(user_id, 0)
 
-        # Если злится: на 1-2 — готовые фразы, на 3 — ИИ в агрессивном режиме
         if level == 1:
             answer = random.choice(ANGER_LEVELS[1])
             chat_history[chat_id].append({"role": "assistant", "content": answer})
@@ -163,7 +172,6 @@ async def handle_message(message: types.Message):
             return
 
         if level == 3:
-            # На 3-м уровне — ИИ в ярости, но коротко
             angry_prompt = SYSTEM_PROMPT + (
                 "\n\nСЕЙЧАС ТЫ В ЯРОСТИ. Отвечай резко, коротко (1–2 предложения), "
                 "угрожающе, но без мата и без эмодзи. Намекай, что всё видишь и всё помнишь."
@@ -181,8 +189,7 @@ async def handle_message(message: types.Message):
                 await message.reply(answer)
             except Exception as e:
                 print(f"Ошибка: {e}")
-                fallback = random.choice(ANGER_LEVELS[3])
-                await message.reply(fallback)
+                await message.reply(random.choice(ANGER_LEVELS[3]))
             return
 
         # Обычный режим
@@ -200,18 +207,6 @@ async def handle_message(message: types.Message):
         except Exception as e:
             print(f"Ошибка: {e}")
 
-# Фоновая задача: если после обиды человек молчит 10 минут — бот напоминает о себе
-async def nagging_loop():
-    while True:
-        await asyncio.sleep(600)  # раз в 10 минут
-        now = time.time()
-        for uid, t in list(last_offended_at.items()):
-            if anger.get(uid, 0) > 0 and now - t > 600:
-                # Ищем, в каком чате писать
-                # (упрощённо: пишем в личку, если знаем chat_id — 
-                # для групп нужно хранить chat_id, но для простоты оставим)
-                last_offended_at.pop(uid, None)
-
 async def handle(request):
     return web.Response(text="Verity bot is alive")
 
@@ -223,7 +218,6 @@ async def main():
     site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", 8080)))
     await site.start()
 
-    asyncio.create_task(nagging_loop())
     print("Бот Верити запущен!")
     await dp.start_polling(bot)
 
